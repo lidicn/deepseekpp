@@ -9,6 +9,7 @@ import {
   getToolInvocationNames,
   type ToolInvocationCatalog,
 } from '../tool';
+import { capMemoriesByBytes, readMemoryCapBytes } from './injection-budget';
 import { estimateTokens, formatMemoriesBlock, getMemoryBudget, selectMemories } from '../memory/selector';
 import { markVisibleUserPrompt, markVisibleUserPromptMetadata } from './visibility';
 import {
@@ -77,8 +78,17 @@ export function buildPromptAugmentation(
   const selected = memoryEnabled
     ? selectMemories(originalPrompt, [...memories], { budget, identityOnly })
     : [];
+  // 2026-11-30：记忆段字节上限（实测 9.3KB 记忆 + 6.8KB 目录 ⇒ 回灌轮被服务端拒收）。
+  // 只压记忆，不动工具目录（目录已有自己的 dpp:catalogBudget 闸）。
+  // 回滚：localStorage['dpp:memoryCap'] = '0' ⇒ 不限制。
+  const memoryCap = readMemoryCapBytes(
+    (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage ?? null,
+  );
+  const cappedMemories = memoryCap > 0
+    ? capMemoriesByBytes(selected, memoryCap, (list) => formatMemoriesBlock([...list], locale))
+    : selected;
   const memBlock = memoryEnabled
-    ? formatMemoriesBlock(selected, locale)
+    ? formatMemoriesBlock([...cappedMemories], locale)
     : translate(locale, 'prompt.memoryDisabled');
   // 2026-10-30：工具目录预算（24,084B → ≤8,000B）。完整参数块只给 top-k，
   // 其余只给一行名字 —— 保证"一个工具都不丢"（名字仍可发现，调用按名字解析）。
@@ -90,6 +100,7 @@ export function buildPromptAugmentation(
       .filter(Boolean)
       .join('\n\n')
     : '';
+
   const baseSystem = systemPromptEnabled
     ? translate(
       locale,
@@ -114,7 +125,7 @@ export function buildPromptAugmentation(
 
   return {
     augmented: presetPrefix + systemPrefix + visiblePromptMetadata + markVisibleUserPrompt(originalPrompt) + toolReminder,
-    usedMemoryIds: selected.map((memory) => memory.id!).filter(Boolean),
+    usedMemoryIds: cappedMemories.map((memory) => memory.id!).filter(Boolean),
     renderedToolCount: systemPromptEnabled ? toolDescriptors.length : 0,
   };
 }
