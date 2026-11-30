@@ -40,7 +40,7 @@ describe('工具调用链路离线自检（2026-11-30）', () => {
   it('解析器不会把「自然语言描述」误判成调用（负控）', () => {
     const descriptors = createDefaultToolDescriptors('zh-CN');
     const text = "I'll call shell_status and then dir. Let me check status first.";
-    const calls = extractToolCalls(text, descriptors as never, 'zh-CN');
+    const calls = extractToolCalls(text, descriptors as never);
     expect(calls.length).toBe(0);
   });
 });
