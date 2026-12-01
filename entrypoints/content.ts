@@ -135,6 +135,7 @@ import {
 } from "../core/inline-agent/message-anchor";
 import { classifyEmptyAnswer, hasAssistantMessage, readLastAssistantAnswerText, shouldWarnEmptyAnswer } from "../core/inline-agent/empty-answer";
 import { readLastAnswerLength } from "../core/inline-agent/stall-watchdog";
+import { shouldContinueAfterMetaReasoning } from "../core/chat/meta-reasoning-continuation";
 import { decideAutoContinueBudget, decideChatLayerContinuation, decideContinuationProgress, decideStallRecovery, looksLikeMetaReasoning, looksLikeServerErrorAnswer, shouldShowStallNotice } from "../core/inline-agent/plan-only-answer";
 import { resolveTerminalHeader } from "../core/inline-agent/terminal-header";
 import { diagnosticLogBuffer } from "../core/diagnostics/log-buffer";
@@ -1609,7 +1610,23 @@ async function dispatchMainWorldMessage(
           });
         }
         // 元推理泄漏：正文是模型的自言自语（"The user wants me to…"），不是答案。续跑只会再独白一遍。
-        const planCheckBlockedByMetaReasoning = looksLikeMetaReasoning(domAnswerForPlanCheck);
+        const planCheckBlockedByMetaReasoningRaw = looksLikeMetaReasoning(domAnswerForPlanCheck);
+        // 2026-12-01：本轮无工具执行时，允许突破 meta 闸一次（模型只"说"不"做"的死锁）。
+        const metaReasoningRelax = shouldContinueAfterMetaReasoning({
+          looksMeta: planCheckBlockedByMetaReasoningRaw,
+          hadToolExecutions: completedExecutions.length > 0,
+          alreadyRelaxed: metaReasoningRelaxUsed,
+        });
+        if (metaReasoningRelax) {
+          metaReasoningRelaxUsed = true;
+          diagnosticLogBuffer.record({
+            level: "warn",
+            source: "chat",
+            message: "auto_continue_meta_relaxed",
+            details: `len=${domAnswerForPlanCheck.length} tools=0`,
+          });
+        }
+        const planCheckBlockedByMetaReasoning = planCheckBlockedByMetaReasoningRaw && !metaReasoningRelax;
         if (planCheckBlockedByMetaReasoning) {
           diagnosticLogBuffer.record({
             level: "warn",
@@ -4720,7 +4737,8 @@ let planOnlyContinuedRequestId = "";
 // complete.requestId 可能为空，"" === "" 会让「已续过」恒为 true ⇒ 续轮从不触发（实测 plan=0）。
 let autoContinueBudget: { windowStart: number; count: number } = { windowStart: 0, count: 0 };
 // 上一次续跑时的正文长度；用于"无进展即停"（指标 4）。-1 表示还没续过。
-let lastContinuationAnswerLen = -1;
+let metaReasoningRelaxUsed = false;
+        let lastContinuationAnswerLen = -1;
 // t5-b：截断链记账。上一次聊天层续轮的原因（plan 不参与截断放宽）与「放宽一格」是否已用。
 // 只在下一次非截断的完成回调里清零（截断链结束）。
 let lastChatContinuationReason: ChatContinuationReason | null = null;

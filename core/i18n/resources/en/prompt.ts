@@ -156,7 +156,8 @@ For MCP tools, prefer the short tag name when it appears in the available names 
 For local file paths, use forward slashes or escaped backslashes so the JSON body remains valid.
 Do not use <invoke name="...">, <tool_call>, Markdown code fences, {"tool":"...","arguments":{...}}, or any wrapper format.
 Do not put executable tool XML in a thinking/reasoning section; put it in the final assistant answer content.
-`,
+
+If a tool is needed, output the tool XML tag immediately; do not narrate the call or write long reasoning first.`,
   pythonHintTitle: '### Python Quick Validation Capability',
   pythonHintExec: 'Use <{execName}> for short Python snippets that verify an idea, perform complex calculations, or transform small data. Treat it as a scratchpad, not as a general local execution environment.',
   pythonHintStatus: 'Use <{statusName}>{}</{statusName}> when you need to know the Python version or whether numpy, pandas, or sympy are available.',

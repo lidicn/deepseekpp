@@ -156,6 +156,7 @@ You MUST strictly follow the above defined tool name and parameter schemas to in
 本地文件路径请使用正斜杠或转义反斜杠，确保 JSON body 合法。
 不要使用 <invoke name="...">、<tool_call>、Markdown 代码块、{"tool":"...","arguments":{...}} 或任何包装格式。
 不要把可执行工具 XML 放在思考/reasoning 区域；必须放在最终 assistant answer content 中。
+需要工具时立刻输出工具 XML 标签；禁止用"我将调用…"等描述代替调用，也不要先写长推理。
 `,
   pythonHintTitle: '### Python 快速验证能力',
   pythonHintExec: '使用 <{execName}> 执行短 Python 片段，用于验证想法、复杂计算或小型数据转换。把它当作草稿纸，不要当作通用本地执行环境。',
